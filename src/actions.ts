@@ -1,10 +1,11 @@
 "use server";
 
 import {
+  AlreadyExistsException,
+  CreateContactListCommand,
   SESv2Client,
   SendEmailCommand,
-  CreateContactListCommand,
-  AlreadyExistsException,
+  type SendEmailCommandInput,
 } from "@aws-sdk/client-sesv2";
 import { headers } from "next/headers";
 
@@ -20,11 +21,12 @@ function getSESClient() {
 export type EmailFormState = {
   success: boolean;
   message: string;
-  payload?: any;
+  payload?: unknown;
+  simulated?: boolean;
 };
 
 export async function sendSesEmailAction(
-  prevState: any,
+  _prevState: unknown,
   formData: FormData,
 ): Promise<EmailFormState> {
   const sender = formData.get("sender") as string;
@@ -47,20 +49,6 @@ export async function sendSesEmailAction(
   const recipientId = Buffer.from(recipient).toString("base64url");
   const customUnsubscribeUrl = `${baseUrl}/unsubscribe?recipient_id=${recipientId}`;
 
-  // Construct SES API payloads depending on the selected method
-  let emailCommandInput: any = {
-    FromEmailAddress: sender,
-    Destination: {
-      ToAddresses: [recipient],
-    },
-    Content: {
-      Simple: {
-        Subject: { Data: subject },
-        Body: {},
-      },
-    },
-  };
-
   const hasCredentials =
     process.env.AWS_ACCESS_KEY_ID &&
     process.env.AWS_ACCESS_KEY_ID !== "YOUR_AWS_ACCESS_KEY_ID_HERE" &&
@@ -68,88 +56,110 @@ export async function sendSesEmailAction(
     process.env.AWS_SECRET_ACCESS_KEY !== "YOUR_AWS_SECRET_ACCESS_KEY_HERE";
   const client = getSESClient();
 
+  let emailCommandInput: SendEmailCommandInput;
+
   if (method === "automated") {
     // 1. Automated (AWS managed Contact Lists & Topics)
     // Add the native contact list unsubscribe token to the body
     const unsubscribeLinkHtml = `<a href="{{amazonSESUnsubscribeUrl}}">unsubscribe here</a>`;
     const unsubscribeLinkText = `unsubscribe here: {{amazonSESUnsubscribeUrl}}`;
 
-    emailCommandInput.Content.Simple.Body = {
-      Html: {
-        Data: `
-          <html>
-            <body style="font-family: sans-serif; padding: 20px; line-height: 1.6; max-width: 600px; margin: 0 auto; color: #333;">
-              <div style="background-color: #fff; padding: 24px; border-radius: 8px; border: 1px solid #e4e4e7;">
-                <h2 style="color: #111; margin-top: 0; font-size: 20px; font-weight: 600;">${subject}</h2>
-                <div style="color: #3f3f46; font-size: 15px; margin: 16px 0;">
-                  ${body.replace(/\n/g, "<br>")}
-                </div>
-                <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;">
-                <p style="font-size: 12px; color: #71717a; text-align: center; margin: 0;">
-                  This is a promotional email sent via our AWS SES integration.
-                  <br>
-                  If you no longer wish to receive these emails, you can ${unsubscribeLinkHtml} at any time.
-                </p>
-              </div>
-            </body>
-          </html>
-        `,
+    emailCommandInput = {
+      FromEmailAddress: sender,
+      Destination: {
+        ToAddresses: [recipient],
       },
-      Text: {
-        Data: `${body}\n\n---\nTo unsubscribe from these updates, please visit: ${unsubscribeLinkText}`,
+      Content: {
+        Simple: {
+          Subject: { Data: subject },
+          Body: {
+            Html: {
+              Data: `
+                <html>
+                  <body style="font-family: sans-serif; padding: 20px; line-height: 1.6; max-width: 600px; margin: 0 auto; color: #333;">
+                    <div style="background-color: #fff; padding: 24px; border-radius: 8px; border: 1px solid #e4e4e7;">
+                      <h2 style="color: #111; margin-top: 0; font-size: 20px; font-weight: 600;">${subject}</h2>
+                      <div style="color: #3f3f46; font-size: 15px; margin: 16px 0;">
+                        ${body.replace(/\n/g, "<br>")}
+                      </div>
+                      <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;">
+                      <p style="font-size: 12px; color: #71717a; text-align: center; margin: 0;">
+                        This is a promotional email sent via our AWS SES integration.
+                        <br>
+                        If you no longer wish to receive these emails, you can ${unsubscribeLinkHtml} at any time.
+                      </p>
+                    </div>
+                  </body>
+                </html>
+              `,
+            },
+            Text: {
+              Data: `${body}\n\n---\nTo unsubscribe from these updates, please visit: ${unsubscribeLinkText}`,
+            },
+          },
+        },
       },
-    };
-
-    emailCommandInput.ListManagementOptions = {
-      ContactListName: "TanStackFormNewsletter",
-      TopicName: "General",
+      ListManagementOptions: {
+        ContactListName: "TanStackFormNewsletter",
+        TopicName: "General",
+      },
     };
   } else {
     // 2. Custom Headers (RFC-8058 compliant custom headers)
     const unsubscribeLinkHtml = `<a href="${customUnsubscribeUrl}">unsubscribe here</a>`;
     const unsubscribeLinkText = `unsubscribe here: ${customUnsubscribeUrl}`;
 
-    emailCommandInput.Content.Simple.Body = {
-      Html: {
-        Data: `
-          <html>
-            <body style="font-family: sans-serif; padding: 20px; line-height: 1.6; max-width: 600px; margin: 0 auto; color: #333;">
-              <div style="background-color: #fff; padding: 24px; border-radius: 8px; border: 1px solid #e4e4e7;">
-                <h2 style="color: #111; margin-top: 0; font-size: 20px; font-weight: 600;">${subject}</h2>
-                <div style="color: #3f3f46; font-size: 15px; margin: 16px 0;">
-                  ${body.replace(/\n/g, "<br>")}
-                </div>
-                <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;">
-                <p style="font-size: 12px; color: #71717a; text-align: center; margin: 0;">
-                  This email was sent via our custom RFC-8058 integration.
-                  <br>
-                  Changed your mind? Click here to ${unsubscribeLinkHtml}.
-                </p>
-              </div>
-            </body>
-          </html>
-        `,
-      },
-      Text: {
-        Data: `${body}\n\n---\nTo unsubscribe, visit: ${unsubscribeLinkText}`,
-      },
-    };
-
     // Inject List-Unsubscribe & List-Unsubscribe-Post
     // Note: RFC-8058 One-Click requires List-Unsubscribe link to be wrapped in < >
     // The POST endpoint must match the GET endpoint but accept POST requests
     const postUrl = `${baseUrl}/api/unsubscribe?recipient_id=${recipientId}`;
 
-    emailCommandInput.EmailHeaders = [
-      {
-        Name: "List-Unsubscribe",
-        Value: `<${postUrl}>, <mailto:unsubscribe@yourdomain.com?subject=unsubscribe-${recipientId}>`,
+    emailCommandInput = {
+      FromEmailAddress: sender,
+      Destination: {
+        ToAddresses: [recipient],
       },
-      {
-        Name: "List-Unsubscribe-Post",
-        Value: "List-Unsubscribe=One-Click",
+      Content: {
+        Simple: {
+          Subject: { Data: subject },
+          Body: {
+            Html: {
+              Data: `
+                <html>
+                  <body style="font-family: sans-serif; padding: 20px; line-height: 1.6; max-width: 600px; margin: 0 auto; color: #333;">
+                    <div style="background-color: #fff; padding: 24px; border-radius: 8px; border: 1px solid #e4e4e7;">
+                      <h2 style="color: #111; margin-top: 0; font-size: 20px; font-weight: 600;">${subject}</h2>
+                      <div style="color: #3f3f46; font-size: 15px; margin: 16px 0;">
+                        ${body.replace(/\n/g, "<br>")}
+                      </div>
+                      <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;">
+                      <p style="font-size: 12px; color: #71717a; text-align: center; margin: 0;">
+                        This email was sent via our custom RFC-8058 integration.
+                        <br>
+                        Changed your mind? Click here to ${unsubscribeLinkHtml}.
+                      </p>
+                    </div>
+                  </body>
+                </html>
+              `,
+            },
+            Text: {
+              Data: `${body}\n\n---\nTo unsubscribe, visit: ${unsubscribeLinkText}`,
+            },
+          },
+          Headers: [
+            {
+              Name: "List-Unsubscribe",
+              Value: `<${postUrl}>, <mailto:unsubscribe@yourdomain.com?subject=unsubscribe-${recipientId}>`,
+            },
+            {
+              Name: "List-Unsubscribe-Post",
+              Value: "List-Unsubscribe=One-Click",
+            },
+          ],
+        },
       },
-    ];
+    };
   }
 
   // Attempt to execute AWS commands
@@ -184,10 +194,10 @@ export async function sendSesEmailAction(
           }),
         );
         console.log("Created Contact List 'TanStackFormNewsletter'.");
-      } catch (err: any) {
+      } catch (err) {
         if (
           err instanceof AlreadyExistsException ||
-          err.name === "AlreadyExistsException"
+          (err as { name?: string }).name === "AlreadyExistsException"
         ) {
           console.log("Contact List 'TanStackFormNewsletter' already exists.");
         } else {
@@ -209,11 +219,12 @@ export async function sendSesEmailAction(
       simulated: false,
       payload: emailCommandInput,
     };
-  } catch (error: any) {
+  } catch (error) {
     console.error("AWS SES sending error:", error);
+    const err = error as Error;
     return {
       success: false,
-      message: `AWS SES sending failed: ${error.message}. (We have returned the constructed payload below so you can inspect it).`,
+      message: `AWS SES sending failed: ${err.message}. (We have returned the constructed payload below so you can inspect it).`,
       payload: emailCommandInput,
     };
   }

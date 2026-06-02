@@ -35,6 +35,7 @@ export default async function UnsubscribePage({
             stroke="currentColor"
             className="h-8 w-8"
           >
+            <title>Success Checkmark</title>
             <path
               strokeLinecap="round"
               strokeLinejoin="round"

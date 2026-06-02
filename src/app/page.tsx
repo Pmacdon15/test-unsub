@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
 import { useForm } from "@tanstack/react-form";
-import { sendSesEmailAction, EmailFormState } from "./actions";
+import { useState } from "react";
+import { type EmailFormState, sendSesEmailAction } from "@/actions";
 
 export default function Home() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -31,11 +31,12 @@ export default function Home() {
 
         const actionResult = await sendSesEmailAction(null, formData);
         setResult(actionResult);
-      } catch (err: any) {
+      } catch (err) {
+        const error = err as Error;
         setResult({
           success: false,
           message:
-            err.message || "An unexpected error occurred during submission.",
+            error.message || "An unexpected error occurred during submission.",
         });
       } finally {
         setIsSubmitting(false);
@@ -76,18 +77,24 @@ export default function Home() {
               className="space-y-6"
             >
               {/* Sender Email Field */}
+              {/* Sender Email Field */}
               <form.Field
                 name="sender"
                 validators={{
                   onChange: ({ value }) =>
                     !value ? "Sender is required." : undefined,
                 }}
-                children={(field) => (
+              >
+                {(field) => (
                   <div>
-                    <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+                    <label
+                      htmlFor="sender-input"
+                      className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2"
+                    >
                       Sender Email Address (SES Verified)
                     </label>
                     <input
+                      id="sender-input"
                       type="email"
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -102,7 +109,7 @@ export default function Home() {
                     )}
                   </div>
                 )}
-              />
+              </form.Field>
 
               {/* Recipient Email Field */}
               <form.Field
@@ -115,12 +122,17 @@ export default function Home() {
                     return undefined;
                   },
                 }}
-                children={(field) => (
+              >
+                {(field) => (
                   <div>
-                    <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+                    <label
+                      htmlFor="recipient-input"
+                      className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2"
+                    >
                       Recipient Email Address
                     </label>
                     <input
+                      id="recipient-input"
                       type="email"
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -135,16 +147,15 @@ export default function Home() {
                     )}
                   </div>
                 )}
-              />
+              </form.Field>
 
               {/* Method Switcher Radio Cards */}
-              <form.Field
-                name="method"
-                children={(field) => (
+              <form.Field name="method">
+                {(field) => (
                   <div>
-                    <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-3">
+                    <span className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-3">
                       Unsubscribe Delivery Method
-                    </label>
+                    </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Custom Headers Option */}
                       <label
@@ -202,7 +213,7 @@ export default function Home() {
                     </div>
                   </div>
                 )}
-              />
+              </form.Field>
 
               {/* Subject Field */}
               <form.Field
@@ -211,12 +222,17 @@ export default function Home() {
                   onChange: ({ value }) =>
                     !value ? "Subject is required." : undefined,
                 }}
-                children={(field) => (
+              >
+                {(field) => (
                   <div>
-                    <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+                    <label
+                      htmlFor="subject-input"
+                      className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2"
+                    >
                       Email Subject
                     </label>
                     <input
+                      id="subject-input"
                       type="text"
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -231,7 +247,7 @@ export default function Home() {
                     )}
                   </div>
                 )}
-              />
+              </form.Field>
 
               {/* Body Content Field */}
               <form.Field
@@ -240,12 +256,17 @@ export default function Home() {
                   onChange: ({ value }) =>
                     !value ? "Body content is required." : undefined,
                 }}
-                children={(field) => (
+              >
+                {(field) => (
                   <div>
-                    <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+                    <label
+                      htmlFor="body-input"
+                      className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2"
+                    >
                       Email Body (Plain Text / HTML converter)
                     </label>
                     <textarea
+                      id="body-input"
                       rows={6}
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -260,7 +281,7 @@ export default function Home() {
                     )}
                   </div>
                 )}
-              />
+              </form.Field>
 
               {/* Submit Button */}
               <button
@@ -275,6 +296,7 @@ export default function Home() {
                       fill="none"
                       viewBox="0 0 24 24"
                     >
+                      <title>Loading</title>
                       <circle
                         className="opacity-25"
                         cx="12"
@@ -356,7 +378,7 @@ export default function Home() {
                 )}
 
                 {/* SES Payload Inspector */}
-                {result.payload && (
+                {!!result.payload && (
                   <div className="mt-4">
                     <h4 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2 uppercase tracking-wide">
                       SES Request Payload
@@ -383,6 +405,7 @@ export default function Home() {
                   href="/unsubscribe?recipient_id=dGVzdEByZWNpcGllbnQuY29t"
                   target="_blank"
                   className="flex items-center justify-between p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:border-indigo-500 bg-zinc-50/50 dark:bg-zinc-950/30 hover:bg-white text-xs font-medium text-zinc-800 dark:text-zinc-300 transition-all group"
+                  rel="noopener"
                 >
                   <span>1. Click manual unsub page (GET)</span>
                   <span className="text-indigo-500 group-hover:translate-x-1 transition-transform">
@@ -391,6 +414,7 @@ export default function Home() {
                 </a>
 
                 <button
+                  type="button"
                   onClick={async () => {
                     try {
                       const res = await fetch(
@@ -403,8 +427,9 @@ export default function Home() {
                       alert(
                         `HTTP POST to /api/unsubscribe responded: \nStatus: ${res.status}\nBody: ${text}`,
                       );
-                    } catch (err: any) {
-                      alert(`Error testing POST: ${err.message}`);
+                    } catch (err) {
+                      const error = err as Error;
+                      alert(`Error testing POST: ${error.message}`);
                     }
                   }}
                   className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:border-indigo-500 bg-zinc-50/50 dark:bg-zinc-950/30 hover:bg-white text-xs font-medium text-zinc-800 dark:text-zinc-300 transition-all text-left group"

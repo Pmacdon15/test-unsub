@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
 /**
  * Handle POST request for RFC-8058 One-Click Unsubscribe.
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "text/plain",
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error processing One-Click Unsubscribe:", error);
     return new NextResponse("Internal Server Error", { status: 500 });
   }

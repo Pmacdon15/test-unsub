@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { SESv2Client, PutSuppressedDestinationCommand } from "@aws-sdk/client-sesv2";
 
 /**
  * Handle POST request for RFC-8058 One-Click Unsubscribe.
@@ -32,6 +33,16 @@ export async function POST(req: NextRequest) {
     console.log(
       `[RFC-8058 One-Click Unsubscribe SUCCESS] Recipient ID: ${recipientId}, Email Address: ${emailAddress}`,
     );
+
+    // Add the email to the AWS SES Account-Level Suppression List
+    const client = new SESv2Client({ region: process.env.AWS_REGION || "us-east-1" });
+    await client.send(
+      new PutSuppressedDestinationCommand({
+        EmailAddress: emailAddress,
+        Reason: "COMPLAINT",
+      }),
+    );
+    console.log(`[Suppression List] Successfully added ${emailAddress} to SES Account Suppression List.`);
 
     // Return a clean 200 OK text response
     return new NextResponse("Unsubscribe successful", {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SESv2Client, PutSuppressedDestinationCommand } from "@aws-sdk/client-sesv2";
 
 interface UnsubscribePageProps {
   searchParams: Promise<{
@@ -17,8 +18,18 @@ export default async function UnsubscribePage({
     try {
       // Decode base64url recipient_id
       emailAddress = Buffer.from(recipientId, "base64url").toString("utf-8");
+
+      // Add the email to the AWS SES Account-Level Suppression List
+      const client = new SESv2Client({ region: process.env.AWS_REGION || "us-east-1" });
+      await client.send(
+        new PutSuppressedDestinationCommand({
+          EmailAddress: emailAddress,
+          Reason: "COMPLAINT",
+        }),
+      );
+      console.log(`[Suppression List] Successfully added ${emailAddress} via GET Unsubscribe UI Page.`);
     } catch (e) {
-      console.error("Failed to decode email address", e);
+      console.error("Failed to decode email address or suppress user", e);
     }
   }
 
